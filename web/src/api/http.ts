@@ -3,7 +3,8 @@
 import type { ExportBundle, LabApi, LabConfig, LabState, Leg, LogEntry, Scenario, ServerMessage } from "./types";
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const r = await fetch(`/api${path}`, {
+  // absolute, because fetch rejects relative URLs on a page opened as https://user:pass@host/
+  const r = await fetch(`${location.origin}/api${path}`, {
     method,
     credentials: "same-origin",
     headers: body === undefined ? undefined : { "Content-Type": "application/json" },

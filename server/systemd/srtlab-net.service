@@ -1,0 +1,12 @@
+[Unit]
+Description=SRT lab impairment queues
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/srtlab-net
+
+[Install]
+WantedBy=multi-user.target

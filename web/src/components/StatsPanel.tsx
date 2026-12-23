@@ -96,7 +96,7 @@ export function StatsPanel({ stats }: { stats: StatsSample[] }) {
             <tr className="border-b border-line text-left text-xs text-muted">
               <th className="py-2 font-medium">Path</th>
               <th className="py-2 text-right font-medium">Packets passed</th>
-              <th className="py-2 text-right font-medium">Queue overflow drops</th>
+              <th className="py-2 text-right font-medium" title="Packets dropped by the impairment, including deliberate loss and queue overflow">Dropped by impairment</th>
               <th className="py-2 text-right font-medium">Queued now</th>
             </tr>
           </thead>
@@ -107,7 +107,7 @@ export function StatsPanel({ stats }: { stats: StatsSample[] }) {
                 <tr key={k} className="border-b border-line/60">
                   <td className="py-1.5 text-ink-soft">{QUEUE_LABEL[k]}</td>
                   <td className="py-1.5 text-right">{(q?.sentPackets ?? 0).toLocaleString()}</td>
-                  <td className={cx("py-1.5 text-right", (q?.dropped ?? 0) > 0 && "font-semibold text-bad")}>{(q?.dropped ?? 0).toLocaleString()}</td>
+                  <td className="py-1.5 text-right">{(q?.dropped ?? 0).toLocaleString()}</td>
                   <td className="py-1.5 text-right">{(q?.backlog ?? 0).toLocaleString()}</td>
                 </tr>
               );

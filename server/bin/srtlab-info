@@ -1,0 +1,19 @@
+#!/bin/bash
+. /etc/srtlab.env
+IP=$(curl -s --max-time 3 http://169.254.169.254/metadata/v1/interfaces/public/0/ipv4/address)
+leg() {
+  local P=$1 peer=$2 mode host port lat key
+  mode=${P}_MODE host=${P}_HOST port=${P}_PORT lat=${P}_LATENCY key=${P}_PASSPHRASE
+  if [ "${!mode}" = caller ]; then
+    echo "  $peer: the lab calls ${!host}:${!port}   latency ${!lat} ms"
+  else
+    echo "  $peer (caller) -> $IP port ${!port}   latency ${!lat} ms"
+  fi
+  echo "      passphrase: ${!key:-none (no encryption)}"
+}
+echo
+echo "SRT lab is installed."
+echo "  Web UI: https://${IP//./-}.sslip.io   user admin   password $(cat /etc/srtlab/web-password 2>/dev/null)"
+leg IN Encoder
+leg OUT Decoder
+echo "Commands: impair | srtlab-stats | srtlab-inline | srtlab-info"

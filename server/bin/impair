@@ -1,0 +1,38 @@
+#!/bin/bash
+# Command-line impairments. The web UI uses this too; settings made here are not shown there.
+usage() {
+  cat <<U
+impair in|out [--back] <netem settings>   replace settings on one leg
+impair in|out [--back] off                remove them
+impair clear                              remove everything
+impair show                               settings and packet counts
+
+in = encoder leg, out = decoder leg. Default is the video direction; --back is the ACK/NAK return path.
+  impair in  loss 2%
+  impair out delay 80ms 20ms            (jitter also reorders packets)
+  impair out delay 80ms 20ms rate 10gbit (jitter without reordering)
+  impair out loss gemodel 1% 25%        (burst loss)
+  impair in  rate 30mbit
+  impair in  loss 100%                  (outage; 'impair in off' restores)
+U
+  exit 1
+}
+DEV=$(ip -4 route show default | awk '{print $5; exit}')
+case "${1:-}" in
+  clear) exec /usr/local/sbin/srtlab-net ;;
+  show)
+    echo "== towards the lab (in: video, out: return)"; tc -s qdisc show dev ifb0 | grep -A2 -E "netem (40|50):"
+    echo "== from the lab (out: video, in: return)";   tc -s qdisc show dev "$DEV" | grep -A2 -E "netem (40|50):"
+    echo "40: = input leg (encoder), 50: = output leg (decoder)"; exit 0 ;;
+  in)  band=4; video=ifb0; back=$DEV ;;
+  out) band=5; video=$DEV; back=ifb0 ;;
+  *) usage ;;
+esac
+shift
+dev=$video
+if [ "${1:-}" = "--back" ]; then dev=$back; shift; fi
+[ $# -gt 0 ] || usage
+[ "$1" = "off" ] && set --
+# swap in a plain queue first so no earlier netem setting survives
+tc qdisc replace dev "$dev" parent 1:$band pfifo limit 20000
+exec tc qdisc replace dev "$dev" parent 1:$band handle ${band}0: netem limit 20000 "$@"

@@ -1,0 +1,27 @@
+#!/usr/bin/env python3
+# Live one-line-per-leg view of the SRT statistics.
+import json, subprocess
+p = subprocess.Popen(["journalctl", "-f", "-n", "0", "-o", "json", "-u", "srtlab-in", "-u", "srtlab-out"],
+                     stdout=subprocess.PIPE, text=True)
+try:
+    for line in p.stdout:
+        e = json.loads(line)
+        msg, unit = e.get("MESSAGE"), e.get("_SYSTEMD_UNIT", "")
+        if not isinstance(msg, str):
+            continue
+        if "SRTSTATS" not in msg:
+            if "continuity" in msg or "rror" in msg:
+                print(unit.split(".")[0], msg, flush=True)
+            continue
+        s = json.loads(msg.split("SRTSTATS", 1)[1])
+        rtt = s["global"]["instant"]["rtt-ms"]
+        if unit.startswith("srtlab-in"):
+            r = s["receive"]["interval"]
+            print(f"IN  {r['rate-mbps']:6.1f} Mbps  rtt {rtt:6.1f} ms  lost {r['lost-packets']:5}  "
+                  f"retrans {r['retransmitted-packets']:5}  unrecovered {r['dropped-packets']:5}", flush=True)
+        else:
+            t = s["send"]["interval"]
+            print(f"OUT {t['send-rate-mbps']:6.1f} Mbps  rtt {rtt:6.1f} ms  lost {t['lost-packets']:5}  "
+                  f"retrans {t['retransmit-packets']:5}  sender-dropped {t['dropped-packets']:5}", flush=True)
+except KeyboardInterrupt:
+    pass

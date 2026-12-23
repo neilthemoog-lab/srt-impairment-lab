@@ -1,3 +1,4 @@
+import scenarios from "./scenarios.json";
 import type { Impairment, LabConfig, Scenario } from "./types";
 
 export const CLEAN: Impairment = {
@@ -70,42 +71,5 @@ export const DEFAULT_CONFIG: LabConfig = {
   },
 };
 
-const step = (label: string, impairment: Partial<Impairment>, seconds = 25) =>
-  ({ label, target: "in.media", impairment, seconds }) as const;
-
-export const BUILTIN_SCENARIOS: Scenario[] = [
-  {
-    id: "loss-ladder",
-    name: "Loss ladder",
-    description: "Random loss on the encoder leg, rising from 0.5% to 10%.",
-    builtIn: true,
-    steps: [0, 0.5, 1, 2, 5, 10].map((l) => step(l ? `Loss ${l}%` : "Baseline", { lossPct: l })),
-  },
-  {
-    id: "latency-rule",
-    name: "Latency vs RTT",
-    description: "2% loss with rising delay, to find where SRT latency stops recovering.",
-    builtIn: true,
-    steps: [0, 50, 100, 150, 200].map((d) => step(`Delay ${d} ms + loss 2%`, { delayMs: d, lossPct: 2 })),
-  },
-  {
-    id: "burst",
-    name: "Burst loss",
-    description: "About 4% average loss in bursts of 2, 4, 8 and 16 packets.",
-    builtIn: true,
-    steps: [2, 4, 8, 16].map((b) => step(`Bursts of ${b}`, { lossPct: 4, lossModel: "burst", burstLen: b })),
-  },
-  {
-    id: "outage",
-    name: "Outage recovery",
-    description: "Total loss for 2 s, then 8 s (beyond the 5 s SRT timeout).",
-    builtIn: true,
-    steps: [
-      step("Baseline", {}, 15),
-      step("Outage 2 s", { lossPct: 100 }, 2),
-      step("Recovery", {}, 20),
-      step("Outage 8 s", { lossPct: 100 }, 8),
-      step("Recovery", {}, 25),
-    ],
-  },
-];
+// Shared with the backend, which installs the same file.
+export const BUILTIN_SCENARIOS = scenarios as Scenario[];

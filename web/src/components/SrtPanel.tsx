@@ -49,10 +49,10 @@ export function SrtPanel({
         >
           {(id) => <NumberInput id={id} value={endpoint.latencyMs} min={20} max={8000} step={10} onChange={(v) => set({ latencyMs: v ?? 120 })} />}
         </Field>
-        <Field label="Key length">
+        <Field label="Key length" hint={role === "input" ? "Chosen by the encoder, which is the sender" : undefined}>
           {(id) => (
             <Select id={id} value={String(endpoint.pbkeylen) as "16" | "24" | "32"} onChange={(v) => set({ pbkeylen: Number(v) as 16 | 24 | 32 })}
-              disabled={endpoint.passphrase === ""}
+              disabled={endpoint.passphrase === "" || role === "input"}
               options={[{ value: "16", label: "AES-128" }, { value: "24", label: "AES-192" }, { value: "32", label: "AES-256" }]} />
           )}
         </Field>

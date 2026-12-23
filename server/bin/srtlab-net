@@ -1,0 +1,45 @@
+#!/bin/bash
+# Builds the impairment queues. Only the two SRT legs are touched; SSH and HTTPS never are.
+#   band 4 (netem 40:) = input leg, band 5 (netem 50:) = output leg
+#   video towards the lab passes through ifb0, video from the lab leaves on the public interface
+set -eu
+. /etc/srtlab.env
+DEV=$(ip -4 route show default | awk '{print $5; exit}')
+modprobe sch_netem
+modprobe ifb numifbs=0
+ip link show ifb0 >/dev/null 2>&1 || ip link add ifb0 type ifb
+ip link set ifb0 up
+tc qdisc del dev "$DEV" root 2>/dev/null || true
+tc qdisc del dev "$DEV" ingress 2>/dev/null || true
+tc qdisc del dev ifb0 root 2>/dev/null || true
+# bands 4 and 5 are reachable only through the filters below
+for d in "$DEV" ifb0; do
+  tc qdisc add dev "$d" root handle 1: prio bands 5 priomap 1 2 2 2 1 2 0 0 1 1 1 1 1 1 1 1
+  tc qdisc add dev "$d" parent 1:4 handle 40: netem limit 20000
+  tc qdisc add dev "$d" parent 1:5 handle 50: netem limit 20000
+done
+tc qdisc add dev "$DEV" handle ffff: ingress
+
+udp() { local d=$1 p=$2; shift 2; tc filter add dev "$d" parent "$p" protocol ip u32 match ip protocol 17 0xff "$@"; }
+
+# A listener leg is matched on its local port, a caller leg on the remote address and port.
+leg() {
+  local band=$1 P=$2 ip mode host port
+  mode=${P}_MODE host=${P}_HOST port=${P}_PORT
+  if [ "${!mode}" = caller ]; then
+    ip=$(getent ahostsv4 "${!host}" | awk '{print $1; exit}')
+    [ -n "$ip" ] || { echo "srtlab-net: cannot resolve ${!host}" >&2; return 1; }
+    to=(match ip dst "$ip/32" match ip dport "${!port}" 0xffff)
+    from=(match ip src "$ip/32" match ip sport "${!port}" 0xffff)
+  else
+    to=(match ip sport "${!port}" 0xffff)
+    from=(match ip dport "${!port}" 0xffff)
+  fi
+  udp "$DEV" 1: "${to[@]}" flowid "1:$band"
+  udp ifb0 1: "${from[@]}" flowid "1:$band"
+  udp "$DEV" ffff: "${from[@]}" action mirred egress redirect dev ifb0
+}
+rc=0
+leg 4 IN || rc=1
+leg 5 OUT || rc=1
+exit $rc

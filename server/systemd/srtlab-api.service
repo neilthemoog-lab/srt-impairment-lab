@@ -1,0 +1,13 @@
+[Unit]
+Description=SRT lab control API (127.0.0.1:8000, behind Caddy)
+After=network-online.target srtlab-net.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/srtlab/api/srtlab-api.py
+Restart=always
+RestartSec=2
+StateDirectory=srtlab
+
+[Install]
+WantedBy=multi-user.target

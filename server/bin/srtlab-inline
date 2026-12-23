@@ -1,0 +1,26 @@
+#!/bin/bash
+# srtlab-inline <encoder-address> <port>   the lab calls the encoder; the decoder calls the lab
+# srtlab-inline off                        back to the encoder calling the lab
+set -euo pipefail
+setvar() { sed -i "/^$1=/d" /etc/srtlab.env; printf '%s=%q\n' "$1" "$2" >> /etc/srtlab.env; }
+if [ "${1:-}" = off ]; then
+  setvar IN_MODE listener
+  setvar IN_PORT 9000
+elif [ $# -eq 2 ]; then
+  getent ahostsv4 "$1" >/dev/null || { echo "Cannot resolve $1"; exit 1; }
+  read -rsp "Encoder SRT passphrase (press Enter if none): " key; echo
+  if [ -n "$key" ] && { [ ${#key} -lt 10 ] || [ ${#key} -gt 79 ]; }; then
+    echo "An SRT passphrase is 10 to 79 characters"; exit 1
+  fi
+  setvar IN_MODE caller
+  setvar IN_HOST "$1"
+  setvar IN_PORT "$2"
+  setvar IN_PASSPHRASE "$key"
+  # same passphrase for the decoder, so only its address needs changing
+  setvar OUT_PASSPHRASE "$key"
+else
+  echo "usage: srtlab-inline <encoder-address> <port> | srtlab-inline off"; exit 1
+fi
+systemctl restart srtlab-net srtlab-in srtlab-out
+systemctl try-restart srtlab-api
+/usr/local/sbin/srtlab-info

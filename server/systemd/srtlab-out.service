@@ -1,0 +1,12 @@
+[Unit]
+Description=SRT lab output leg (decoder)
+After=network-online.target srtlab-net.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/sbin/srtlab-run out
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,29 @@
+#!/bin/bash
+# srtlab-run in|out: runs one SRT leg from /etc/srtlab.env
+set -euo pipefail
+. /etc/srtlab.env
+leg=${1:-}
+case "$leg" in
+  in) P=IN ;;
+  out) P=OUT ;;
+  *) echo "usage: srtlab-run in|out" >&2; exit 1 ;;
+esac
+mode=${P}_MODE host=${P}_HOST port=${P}_PORT lat=${P}_LATENCY key=${P}_PASSPHRASE klen=${P}_PBKEYLEN
+
+if [ "${!mode}" = caller ]; then
+  srt=(--caller "${!host}:${!port}")
+else
+  srt=(--listener "${!port}" --multiple)
+fi
+srt+=(--latency "${!lat}" --statistics-interval 1000 --json-line=SRTSTATS)
+if [ -n "${!key}" ]; then
+  srt+=(--passphrase "${!key}")
+  # the sender chooses the key length, so only the output leg sets it
+  [ "$leg" = out ] && srt+=(--pbkeylen "${!klen}")
+fi
+
+if [ "$leg" = in ]; then
+  exec /usr/bin/tsp --realtime -I srt "${srt[@]}" -P continuity -O ip 127.0.0.1:5000
+else
+  exec /usr/bin/tsp --realtime -I ip 5000 --local-address 127.0.0.1 -O srt "${srt[@]}"
+fi

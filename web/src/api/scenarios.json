@@ -1,0 +1,54 @@
+[
+  {
+    "id": "loss-ladder",
+    "name": "Loss ladder",
+    "description": "Random loss on the encoder leg, rising from 0.5% to 10%.",
+    "builtIn": true,
+    "steps": [
+      { "label": "Baseline", "target": "in.media", "impairment": {}, "seconds": 25 },
+      { "label": "Loss 0.5%", "target": "in.media", "impairment": { "lossPct": 0.5 }, "seconds": 25 },
+      { "label": "Loss 1%", "target": "in.media", "impairment": { "lossPct": 1 }, "seconds": 25 },
+      { "label": "Loss 2%", "target": "in.media", "impairment": { "lossPct": 2 }, "seconds": 25 },
+      { "label": "Loss 5%", "target": "in.media", "impairment": { "lossPct": 5 }, "seconds": 25 },
+      { "label": "Loss 10%", "target": "in.media", "impairment": { "lossPct": 10 }, "seconds": 25 }
+    ]
+  },
+  {
+    "id": "latency-rule",
+    "name": "Latency vs RTT",
+    "description": "2% loss with rising delay, to find where SRT latency stops recovering.",
+    "builtIn": true,
+    "steps": [
+      { "label": "Delay 0 ms + loss 2%", "target": "in.media", "impairment": { "lossPct": 2 }, "seconds": 25 },
+      { "label": "Delay 50 ms + loss 2%", "target": "in.media", "impairment": { "delayMs": 50, "lossPct": 2 }, "seconds": 25 },
+      { "label": "Delay 100 ms + loss 2%", "target": "in.media", "impairment": { "delayMs": 100, "lossPct": 2 }, "seconds": 25 },
+      { "label": "Delay 150 ms + loss 2%", "target": "in.media", "impairment": { "delayMs": 150, "lossPct": 2 }, "seconds": 25 },
+      { "label": "Delay 200 ms + loss 2%", "target": "in.media", "impairment": { "delayMs": 200, "lossPct": 2 }, "seconds": 25 }
+    ]
+  },
+  {
+    "id": "burst",
+    "name": "Burst loss",
+    "description": "About 4% average loss in bursts of 2, 4, 8 and 16 packets.",
+    "builtIn": true,
+    "steps": [
+      { "label": "Bursts of 2", "target": "in.media", "impairment": { "lossPct": 4, "lossModel": "burst", "burstLen": 2 }, "seconds": 25 },
+      { "label": "Bursts of 4", "target": "in.media", "impairment": { "lossPct": 4, "lossModel": "burst", "burstLen": 4 }, "seconds": 25 },
+      { "label": "Bursts of 8", "target": "in.media", "impairment": { "lossPct": 4, "lossModel": "burst", "burstLen": 8 }, "seconds": 25 },
+      { "label": "Bursts of 16", "target": "in.media", "impairment": { "lossPct": 4, "lossModel": "burst", "burstLen": 16 }, "seconds": 25 }
+    ]
+  },
+  {
+    "id": "outage",
+    "name": "Outage recovery",
+    "description": "Total loss for 2 s, then 8 s (beyond the 5 s SRT timeout).",
+    "builtIn": true,
+    "steps": [
+      { "label": "Baseline", "target": "in.media", "impairment": {}, "seconds": 15 },
+      { "label": "Outage 2 s", "target": "in.media", "impairment": { "lossPct": 100 }, "seconds": 2 },
+      { "label": "Recovery", "target": "in.media", "impairment": {}, "seconds": 20 },
+      { "label": "Outage 8 s", "target": "in.media", "impairment": { "lossPct": 100 }, "seconds": 8 },
+      { "label": "Recovery", "target": "in.media", "impairment": {}, "seconds": 25 }
+    ]
+  }
+]
