@@ -84,7 +84,12 @@ export interface LabState {
 
 export interface LegStats {
   connected: boolean;
+  /** Remote "ip:port" as seen by SRT. */
   peer: string | null;
+  /** Reverse DNS name of the peer, when it has one. */
+  peerName: string | null;
+  /** Epoch ms of the current SRT connection. */
+  connectedSince: number | null;
   rateMbps: number;
   rttMs: number;
   packets: number;
@@ -115,14 +120,65 @@ export interface LogEntry {
   message: string;
 }
 
+export interface StreamService {
+  id: number;
+  name: string;
+  provider: string;
+  typeName: string;
+  bitrateMbps: number;
+  pmtPid: number | null;
+  pcrPid: number | null;
+  scrambled: boolean;
+  pids: number[];
+}
+
+export interface StreamPid {
+  pid: number;
+  kind: "video" | "audio" | "psi" | "data" | "ecm" | "emm";
+  description: string;
+  bitrateMbps: number;
+  language: string | null;
+  scrambled: boolean;
+  /** Continuity errors in the report interval. */
+  discontinuities: number;
+  pcr: boolean;
+  services: number[];
+}
+
+export interface StreamTable {
+  pid: number;
+  tid: number;
+  name: string;
+  repetitionMs: number | null;
+  version: number | null;
+}
+
+/** MPEG-TS analysis of what the encoder sends, refreshed every few seconds. */
+export interface StreamInfo {
+  /** Epoch ms of the report. */
+  t: number;
+  intervalS: number;
+  tsId: number | null;
+  networkId: number | null;
+  kind: "SPTS" | "MPTS";
+  bitrateMbps: number;
+  transportErrors: number;
+  invalidSyncs: number;
+  services: StreamService[];
+  pids: StreamPid[];
+  tables: StreamTable[];
+}
+
 export type ServerMessage =
   | { type: "state"; data: LabState }
   | { type: "stats"; data: StatsSample }
+  | { type: "stream"; data: StreamInfo | null }
   | { type: "log"; data: LogEntry };
 
 export interface ExportBundle {
   exportedAt: string;
   state: LabState;
+  stream: StreamInfo | null;
   stats: StatsSample[];
   logs: LogEntry[];
 }

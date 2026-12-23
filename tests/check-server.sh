@@ -44,6 +44,20 @@ for ep in ({"mode": "caller", "host": "", "port": 9000, "latencyMs": 500}, {"mod
         api.check_endpoint(ep, "Input"); print(f"BAD accepted {ep}"); bad += 1
     except api.Bad as e:
         print(f"ok  rejected endpoint: {e}")
+report = {
+    "ts": {"id": 1, "bitrate": 10350184, "duration": 5, "packets": {"transport-errors": 0, "invalid-syncs": 0}},
+    "services": [{"id": 1, "name": "A", "provider": "P", "pcr-pid": 101, "pmt-pid": 100, "pids": [100, 101], "original-network-id": 65280}],
+    "pids": [{"id": 0, "global": True, "description": "PAT"}, {"id": 100, "pmt": True}, {"id": 101, "video": True, "packets": {"discontinuities": 2}}],
+    "tables": [{"pid": 0, "tid": 0, "repetition-ms": 250, "last-version": 0}],
+}
+s = api.stream_info(report, 0)
+checks = [s["kind"] == "SPTS", s["bitrateMbps"] == 10.35, s["networkId"] == 65280,
+          [p["kind"] for p in s["pids"]] == ["psi", "psi", "video"], s["pids"][2]["pcr"] and s["pids"][2]["discontinuities"] == 2,
+          s["tables"][0]["name"] == "PAT",
+          api.stream_info({**report, "services": report["services"] * 2}, 0)["kind"] == "MPTS"]
+for n, c in enumerate(checks):
+    print(("ok  " if c else "BAD ") + f"stream_info check {n}")
+    bad += not c
 sys.exit(1 if bad else 0)
 PY
 exit $rc

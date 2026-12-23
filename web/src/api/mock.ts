@@ -2,7 +2,7 @@
 import { BUILTIN_SCENARIOS, CLEAN, DEFAULT_CONFIG, describe } from "./presets";
 import type {
   ExportBundle, Impairment, LabApi, LabConfig, LabState, Leg, LegStats, LogEntry, QueueStats,
-  Scenario, ServerMessage, StatsSample, TargetKey,
+  Scenario, ServerMessage, StatsSample, StreamInfo, StreamPid, TargetKey,
 } from "./types";
 import { TARGETS } from "./types";
 
@@ -33,6 +33,9 @@ export class MockApi implements LabApi {
   private stepAcc = { rtt: 0, n: 0, pkts: 0, lost: 0, retrans: 0, unrec: 0 };
   private queues = Object.fromEntries(TARGETS.map((k) => [k, { sentPackets: 0, dropped: 0, backlog: 0 }])) as Record<TargetKey, QueueStats>;
   private silentSince: Record<Leg, number | null> = { in: null, out: null };
+  private connectedSince: Record<Leg, number | null> = { in: null, out: null };
+  private ticks = 0;
+  private stream: StreamInfo | null = null;
 
   constructor() {
     this.log("info", "lab", "Simulated backend started");
@@ -105,13 +108,14 @@ export class MockApi implements LabApi {
   async getLogs() { return clone(this.logs); }
 
   async exportBundle(): Promise<ExportBundle> {
-    return { exportedAt: new Date().toISOString(), state: clone(this.state), stats: clone(this.history), logs: clone(this.logs) };
+    return { exportedAt: new Date().toISOString(), state: clone(this.state), stream: clone(this.stream), stats: clone(this.history), logs: clone(this.logs) };
   }
 
   subscribe(onMessage: (m: ServerMessage) => void, onStatus: (c: boolean) => void) {
     this.listeners.add(onMessage);
     onStatus(true);
     onMessage({ type: "state", data: clone(this.state) });
+    onMessage({ type: "stream", data: clone(this.stream) });
     if (this.timer === undefined) this.timer = window.setInterval(() => this.tick(), TICK_MS);
     return () => {
       this.listeners.delete(onMessage);
@@ -199,7 +203,8 @@ export class MockApi implements LabApi {
       if (timedOut && this.silentSince[leg]! + PEER_IDLE_TIMEOUT_MS + TICK_MS > Date.now()) {
         this.log("error", leg === "in" ? "srtlab-in" : "srtlab-out", "Peer idle timeout, connection closed");
       }
-      return { connected: false, peer: null, rateMbps: 0, rttMs: 0, packets: 0, lost: 0, retrans: 0, unrecovered: 0, negotiatedLatencyMs: null };
+      this.connectedSince[leg] = null;
+      return { connected: false, peer: null, peerName: null, connectedSince: null, rateMbps: 0, rttMs: 0, packets: 0, lost: 0, retrans: 0, unrecovered: 0, negotiatedLatencyMs: null };
     }
 
     const rtt = Math.max(1, BASE_RTT[leg] + media.delayMs + back.delayMs + Math.abs(jitter(media.jitterMs)) + jitter(0.4));
@@ -233,6 +238,8 @@ export class MockApi implements LabApi {
     return {
       connected: true,
       peer: leg === "in" ? `${this.state.config.input.host}:${this.state.config.input.port}` : "198.51.100.7:51022",
+      peerName: leg === "in" ? "encoder.example.net" : null,
+      connectedSince: (this.connectedSince[leg] ??= Date.now()),
       rateMbps: rate + jitter(0.05),
       rttMs: rtt,
       packets: pkts,
@@ -254,5 +261,36 @@ export class MockApi implements LabApi {
       this.log("warn", "srtlab-in", `continuity: ${Math.ceil(inStats.unrecovered / 7)} TS packets missing`);
     }
     this.emit({ type: "stats", data: sample });
+    if (++this.ticks % 5 === 0) {
+      this.stream = inStats.connected ? mockStream(inStats.rateMbps, Math.ceil(inStats.unrecovered / 7)) : null;
+      this.emit({ type: "stream", data: clone(this.stream) });
+    }
   }
+}
+
+function mockStream(totalMbps: number, discontinuities: number): StreamInfo {
+  const audio = (pid: number, lang: string): StreamPid => ({
+    pid, kind: "audio", description: `HE-AAC audio, stereo (${lang})`, bitrateMbps: 0.272, language: lang,
+    scrambled: false, discontinuities: 0, pcr: false, services: [1],
+  });
+  const pids: StreamPid[] = [
+    { pid: 0, kind: "psi", description: "PAT", bitrateMbps: 0.006, language: null, scrambled: false, discontinuities: 0, pcr: false, services: [] },
+    { pid: 17, kind: "psi", description: "SDT/BAT", bitrateMbps: 0.001, language: null, scrambled: false, discontinuities: 0, pcr: false, services: [] },
+    { pid: 100, kind: "psi", description: "PMT", bitrateMbps: 0.006, language: null, scrambled: false, discontinuities: 0, pcr: false, services: [1] },
+    { pid: 101, kind: "video", description: "AVC video (1920x1080, high profile, level 4.0, 4:2:0)", bitrateMbps: Math.max(0, totalMbps - 1.1),
+      language: null, scrambled: false, discontinuities, pcr: true, services: [1] },
+    audio(201, "eng"), audio(202, "eng"), audio(203, "fra"), audio(204, "deu"),
+  ];
+  return {
+    t: Date.now(), intervalS: 5, tsId: 1, networkId: 65280, kind: "SPTS", bitrateMbps: totalMbps,
+    transportErrors: 0, invalidSyncs: 0,
+    services: [{ id: 1, name: "Test service", provider: "Simulated", typeName: "Advanced codec HD digital television service",
+      bitrateMbps: totalMbps, pmtPid: 100, pcrPid: 101, scrambled: false, pids: [100, 101, 201, 202, 203, 204] }],
+    pids,
+    tables: [
+      { pid: 0, tid: 0, name: "PAT", repetitionMs: 250, version: 0 },
+      { pid: 17, tid: 0x42, name: "SDT", repetitionMs: 1000, version: 0 },
+      { pid: 100, tid: 2, name: "PMT", repetitionMs: 250, version: 0 },
+    ],
+  };
 }

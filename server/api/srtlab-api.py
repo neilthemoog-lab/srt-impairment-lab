@@ -12,6 +12,7 @@ import json
 import os
 import re
 import shlex
+import socket
 import subprocess
 import time
 from collections import deque
@@ -28,6 +29,12 @@ HISTORY = 3600
 MAX_LOGS = 1000
 LOG_LINES_PER_SEC = 20
 STALE_S = 3.0
+ANALYZE_FILE = "/run/srtlab-in/analyze.json"
+ANALYZE_STALE_S = 15.0
+CONNECT_RE = re.compile(r"connected (?:from|to) (\S+):(\d+)")
+TABLE_NAMES = {0x00: "PAT", 0x01: "CAT", 0x02: "PMT", 0x40: "NIT", 0x41: "NIT (other)", 0x42: "SDT",
+               0x46: "SDT (other)", 0x4A: "BAT", 0x4E: "EIT p/f", 0x4F: "EIT p/f (other)", 0x70: "TDT",
+               0x73: "TOT", 0xC7: "ATSC MGT", 0xC8: "ATSC TVCT", 0xFC: "SCTE 35"}
 
 CLEAN = {
     "profile": "clean", "lossPct": 0, "lossModel": "random", "burstLen": 4, "delayMs": 0,
@@ -35,8 +42,8 @@ CLEAN = {
     "rateMbps": None,
 }
 DISCONNECTED = {
-    "connected": False, "peer": None, "rateMbps": 0, "rttMs": 0, "packets": 0, "lost": 0,
-    "retrans": 0, "unrecovered": 0, "negotiatedLatencyMs": None,
+    "connected": False, "peer": None, "peerName": None, "connectedSince": None, "rateMbps": 0, "rttMs": 0,
+    "packets": 0, "lost": 0, "retrans": 0, "unrecovered": 0, "negotiatedLatencyMs": None,
 }
 
 
@@ -206,6 +213,51 @@ def describe(i):
     return " ".join(netem_args(i)) or "none"
 
 
+# ---------------- TSDuck analyze report -> stream info ----------------
+
+def mbps(bps):
+    return round((bps or 0) / 1e6, 3)
+
+
+def stream_info(a, t):
+    """Condenses a `tsp -P analyze --json` report into the StreamInfo shape in types.ts."""
+    ts = a.get("ts", {})
+    pcr_pids = set()
+    services = []
+    for s in a.get("services", []):
+        if s.get("pcr-pid") is not None:
+            pcr_pids.add(s["pcr-pid"])
+        services.append({
+            "id": s.get("id"), "name": s.get("name", ""), "provider": s.get("provider", ""),
+            "typeName": s.get("type-name", ""), "bitrateMbps": mbps(s.get("bitrate")),
+            "pmtPid": s.get("pmt-pid"), "pcrPid": s.get("pcr-pid"), "scrambled": bool(s.get("is-scrambled")),
+            "pids": s.get("pids", []),
+        })
+    pids = []
+    for p in a.get("pids", []):
+        kind = ("video" if p.get("video") else "audio" if p.get("audio") else "ecm" if p.get("ecm") else
+                "emm" if p.get("emm") else "psi" if p.get("pmt") or p.get("global") else "data")
+        pk = p.get("packets", {})
+        pids.append({
+            "pid": p.get("id"), "kind": kind, "description": p.get("description", ""),
+            "bitrateMbps": mbps(p.get("bitrate")), "language": p.get("language"),
+            "scrambled": bool(p.get("is-scrambled")), "discontinuities": pk.get("discontinuities", 0),
+            "pcr": p.get("id") in pcr_pids or pk.get("pcr", 0) > 0, "services": p.get("services", []),
+        })
+    tables = [{
+        "pid": x.get("pid"), "tid": x.get("tid"), "name": TABLE_NAMES.get(x.get("tid"), f"Table 0x{x.get('tid', 0):02X}"),
+        "repetitionMs": x.get("repetition-ms"), "version": x.get("last-version"),
+    } for x in a.get("tables", [])]
+    onid = next((s.get("original-network-id") for s in a.get("services", []) if s.get("original-network-id") is not None), None)
+    pk = ts.get("packets", {})
+    return {
+        "t": t, "intervalS": ts.get("duration", 0), "tsId": ts.get("id"), "networkId": onid,
+        "kind": "MPTS" if len(services) > 1 else "SPTS", "bitrateMbps": mbps(ts.get("bitrate")),
+        "transportErrors": pk.get("transport-errors", 0), "invalidSyncs": pk.get("invalid-syncs", 0),
+        "services": services, "pids": pids, "tables": tables,
+    }
+
+
 # ---------------- the lab ----------------
 
 class Lab:
@@ -228,6 +280,11 @@ class Lab:
         self.step_acc = None
         self.latest = {leg: None for leg in LEGS}
         self.pending = {leg: [] for leg in LEGS}
+        self.peers = {leg: None for leg in LEGS}  # (ip, port, connected epoch ms)
+        self.peer_names = {}
+        self.stream = None
+        self.stream_mtime = 0.0
+        self.journal = None
         self.queues = {k: {"sentPackets": 0, "dropped": 0, "backlog": 0} for k in TARGETS}
         self.history = deque(maxlen=HISTORY)
         self.logs = deque(maxlen=MAX_LOGS)
@@ -468,9 +525,37 @@ class Lab:
 
     # ----- statistics -----
 
+    def note_peer(self, leg, m, t):
+        c = CONNECT_RE.search(m)
+        if c:
+            self.peers[leg] = (c[1], int(c[2]), t)
+            self.lookup_name(c[1])
+        elif m.endswith("disconnected"):
+            self.peers[leg] = None
+
+    async def prime_peers(self):
+        """Picks up connections made before the API started, from each leg's current run."""
+        for leg in LEGS:
+            try:
+                inv = (await run("systemctl", "show", "-P", "InvocationID", f"srtlab-{leg}")).strip()
+                if not inv:
+                    continue
+                out = await run("journalctl", f"_SYSTEMD_INVOCATION_ID={inv}", "-o", "json", "--no-pager",
+                                "--grep", "connected")
+            except RuntimeError:
+                continue  # nothing logged yet
+            for line in out.splitlines():
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(e.get("MESSAGE"), str):
+                    self.note_peer(leg, e["MESSAGE"].strip(), int(e.get("__REALTIME_TIMESTAMP", 0)) // 1000)
+
     async def read_journal(self):
+        await self.prime_peers()
         while True:
-            p = await asyncio.create_subprocess_exec(
+            p = self.journal = await asyncio.create_subprocess_exec(
                 "journalctl", "-f", "-n", "0", "-o", "json", "-u", "srtlab-in", "-u", "srtlab-out",
                 stdout=asyncio.subprocess.PIPE, limit=1 << 20)
             async for line in p.stdout:
@@ -496,11 +581,26 @@ class Lab:
                     self.pending[leg].append(s)
                 else:
                     m = msg.strip()
+                    self.note_peer(leg, m, now_ms())
                     level = "error" if ("!E:" in m or "Error" in m or "error:" in m) else \
                         "warn" if ("!W:" in m or "continuity" in m or "Failed" in m) else "info"
                     self.log(level, f"srtlab-{leg}", m)
             await p.wait()
             await asyncio.sleep(2)
+
+    def lookup_name(self, ip):
+        if ip in self.peer_names:
+            return
+        self.peer_names[ip] = None
+
+        async def go():
+            try:
+                name = await asyncio.wait_for(asyncio.get_running_loop().run_in_executor(None, socket.gethostbyaddr, ip), 5)
+                self.peer_names[ip] = name[0]
+            except (OSError, asyncio.TimeoutError):
+                pass
+
+        asyncio.ensure_future(go())
 
     def leg_stats(self, leg):
         lt = self.latest[leg]
@@ -510,13 +610,16 @@ class Lab:
         side = "receive" if leg == "in" else "send"
         s = lt[1]
         ep = self.endpoints["input" if leg == "in" else "output"]
+        peer = self.peers[leg]
 
         def total(key):
             return sum(int(m[side]["interval"].get(key, 0)) for m in msgs)
 
         return {
             "connected": True,
-            "peer": f"{ep['host']}:{ep['port']}" if ep["mode"] == "caller" else None,
+            "peer": f"{peer[0]}:{peer[1]}" if peer else f"{ep['host']}:{ep['port']}" if ep["mode"] == "caller" else None,
+            "peerName": self.peer_names.get(peer[0]) if peer else None,
+            "connectedSince": peer[2] if peer else None,
             "rateMbps": s[side]["interval"].get("rate-mbps" if leg == "in" else "send-rate-mbps", 0),
             "rttMs": s["global"]["instant"].get("rtt-ms", 0),
             "packets": total("packets"),
@@ -539,6 +642,24 @@ class Lab:
                 if k:
                     self.queues[k] = {"sentPackets": q.get("packets", 0), "dropped": q.get("drops", 0), "backlog": q.get("qlen", 0)}
 
+    def read_stream(self):
+        try:
+            mtime = os.stat(ANALYZE_FILE).st_mtime
+        except OSError:
+            mtime = 0.0
+        if mtime and mtime != self.stream_mtime:
+            try:
+                with open(ANALYZE_FILE) as f:
+                    a = json.load(f)
+            except ValueError:
+                return  # caught mid-write; the next pass reads it
+            self.stream_mtime = mtime
+            self.stream = stream_info(a, int(mtime * 1000))
+            self.emit("stream", self.stream)
+        elif self.stream and (not self.running or time.time() - mtime > ANALYZE_STALE_S):
+            self.stream = None
+            self.emit("stream", None)
+
     async def sampler(self):
         n = 0
         while True:
@@ -546,6 +667,7 @@ class Lab:
             n += 1
             if n % 5 == 0:
                 await self.refresh_running()
+            self.read_stream()
             await self.read_queues()
             legs = {leg: self.leg_stats(leg) for leg in LEGS}
             sample = {"t": now_ms(), "intervalMs": 1000, "legs": legs, "queues": copy.deepcopy(self.queues)}
@@ -586,6 +708,7 @@ async def ws_handler(request):
     await ws.prepare(request)
     lab.clients.add(ws)
     await ws.send_str(json.dumps({"type": "state", "data": lab.state()}))
+    await ws.send_str(json.dumps({"type": "stream", "data": lab.stream}))
     try:
         async for _ in ws:
             pass
@@ -637,10 +760,13 @@ def routes():
     @r.get("/api/logs")
     async def _(req): return j(list(lab.logs))
 
+    @r.get("/api/stream")
+    async def _(req): return j(lab.stream)
+
     @r.get("/api/export")
     async def _(req):
         return j({"exportedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "state": lab.state(),
-                  "stats": list(lab.history), "logs": list(lab.logs)})
+                  "stream": lab.stream, "stats": list(lab.history), "logs": list(lab.logs)})
 
     r.get("/api/ws")(ws_handler)
     return r
@@ -658,6 +784,11 @@ async def start(app):
 async def stop(app):
     for t in app["tasks"]:
         t.cancel()
+    await asyncio.gather(*app["tasks"], return_exceptions=True)
+    p = lab.journal
+    if p and p.returncode is None:
+        p.kill()
+        await p.wait()
 
 
 def main():

@@ -9,10 +9,11 @@ import { ScenarioSection } from "./components/ScenarioSection";
 import { SignalChain, type Block } from "./components/SignalChain";
 import { SrtPanel } from "./components/SrtPanel";
 import { StatsPanel } from "./components/StatsPanel";
+import { StreamPanel } from "./components/StreamPanel";
 import { Button, Card, Toggle, cx } from "./components/ui";
 import { useLab } from "./useLab";
 
-type Tab = "configuration" | "statistics" | "logs";
+type Tab = "configuration" | "statistics" | "stream" | "logs";
 const BLOCK_NAME: Record<Block, string> = { input: "SRT input", impairment: "Impairment", output: "SRT output" };
 
 export default function App() {
@@ -62,7 +63,7 @@ export default function App() {
           onSelect={(b) => { setBlock(b); setTab("configuration"); }} />
 
         <nav className="mt-4 flex gap-8 border-b border-line">
-          {(["configuration", "statistics", "logs"] as Tab[]).map((t) => (
+          {(["configuration", "statistics", "stream", "logs"] as Tab[]).map((t) => (
             <button key={t} type="button" onClick={() => setTab(t)}
               className={cx("-mb-px border-b-2 pt-2 pb-2.5 text-[13px] capitalize", tab === t ? "border-accent font-semibold text-accent" : "border-transparent text-muted hover:text-ink")}>
               {t}
@@ -94,6 +95,7 @@ export default function App() {
               onChange={(e) => edit((c) => ({ ...c, output: e }))} />
           )}
           {tab === "statistics" && <StatsPanel stats={stats} />}
+          {tab === "stream" && <StreamPanel stream={lab.stream} legs={last?.legs} />}
           {tab === "logs" && <LogsPanel logs={lab.logs} onClear={lab.clearLogs} />}
         </Card>
 

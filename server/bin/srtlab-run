@@ -22,8 +22,11 @@ if [ -n "${!key}" ]; then
   [ "$leg" = out ] && srt+=(--pbkeylen "${!klen}")
 fi
 
+# -v logs "connected from <peer>", which the API uses for listener legs
 if [ "$leg" = in ]; then
-  exec /usr/bin/tsp --realtime -I srt "${srt[@]}" -P continuity -O ip 127.0.0.1:5000
+  exec /usr/bin/tsp -v --realtime -I srt "${srt[@]}" -P continuity \
+    -P analyze --json --interval 5 --output-file /run/srtlab-in/analyze.json \
+    -O ip 127.0.0.1:5000
 else
-  exec /usr/bin/tsp --realtime -I ip 5000 --local-address 127.0.0.1 -O srt "${srt[@]}"
+  exec /usr/bin/tsp -v --realtime -I ip 5000 --local-address 127.0.0.1 -O srt "${srt[@]}"
 fi

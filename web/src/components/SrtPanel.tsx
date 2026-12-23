@@ -20,7 +20,7 @@ export function SrtPanel({
     <div className="flex flex-col gap-4 p-5">
       <PanelHeader
         title={title}
-        note={stats?.connected ? `Connected to ${stats.peer ?? peer}` : `No ${peer} connected`}
+        note={stats?.connected ? `Connected to ${stats.peer ?? peer}${stats.peerName ? ` (${stats.peerName})` : ""}` : `No ${peer} connected`}
       />
       <div className="flex items-center gap-4">
         <Segmented

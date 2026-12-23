@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "./api";
-import type { LabConfig, LabState, LogEntry, Scenario, StatsSample } from "./api/types";
+import type { LabConfig, LabState, LogEntry, Scenario, StatsSample, StreamInfo } from "./api/types";
 
 const HISTORY = 60;
 const MAX_LOGS = 500;
@@ -10,6 +10,7 @@ export function useLab() {
   const [draft, setDraft] = useState<LabConfig | null>(null);
   const [stats, setStats] = useState<StatsSample[]>([]);
   const [logs, setLogs] = useState<LogEntry[]>([]);
+  const [stream, setStream] = useState<StreamInfo | null>(null);
   const [scenarios, setScenarios] = useState<Scenario[]>([]);
   const [online, setOnline] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -25,6 +26,8 @@ export function useLab() {
           setDraft((d) => (d === null || !dirtyRef.dirty ? structuredClone(m.data.config) : d));
         } else if (m.type === "stats") {
           setStats((s) => [...s.slice(-(HISTORY - 1)), m.data]);
+        } else if (m.type === "stream") {
+          setStream(m.data);
         } else {
           setLogs((l) => [...l.slice(-(MAX_LOGS - 1)), m.data]);
         }
@@ -71,7 +74,7 @@ export function useLab() {
     [run, state],
   );
 
-  return { state, draft, setDraft, dirty, stats, logs, scenarios, online, error, ...actions };
+  return { state, draft, setDraft, dirty, stats, logs, stream, scenarios, online, error, ...actions };
 }
 
 const dirtyRef = { dirty: false };
