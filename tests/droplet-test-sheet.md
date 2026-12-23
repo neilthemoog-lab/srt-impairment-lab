@@ -4,6 +4,10 @@ Goal: confirm every impairment behaves as expected on a real Droplet, then confi
 Allow about an hour. Note anything that does not match "Expect", and copy the lines from
 window A that show it.
 
+This sheet uses the SSH commands so each step is exact. The same settings and statistics are
+on the web page (see [the user guide](../docs/user-guide.md)), but don't mix the two during a
+test: the page doesn't see changes made with `impair` and overwrites them.
+
 ## Setup
 
 1. Create the Droplet as before (Ubuntu 24.04, 2 GB Basic, startup script pasted, your SSH key).
