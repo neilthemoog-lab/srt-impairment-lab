@@ -50,5 +50,65 @@
       { "label": "Outage 8 s", "target": "in.media", "impairment": { "lossPct": 100 }, "seconds": 8 },
       { "label": "Recovery", "target": "in.media", "impairment": {}, "seconds": 25 }
     ]
+  },
+  {
+    "id": "out-loss-cliff",
+    "name": "Decoder leg: loss cliff",
+    "description": "Random loss rising from 0 to 30% on lab to decoder, 30 s per step, then a clean recovery step. The cliff is the first step where Unrecovered stays above 0.",
+    "builtIn": true,
+    "steps": [
+      { "label": "Baseline", "target": "out.media", "impairment": {}, "seconds": 30 },
+      { "label": "Loss 1%", "target": "out.media", "impairment": { "lossPct": 1 }, "seconds": 30 },
+      { "label": "Loss 2%", "target": "out.media", "impairment": { "lossPct": 2 }, "seconds": 30 },
+      { "label": "Loss 4%", "target": "out.media", "impairment": { "lossPct": 4 }, "seconds": 30 },
+      { "label": "Loss 6%", "target": "out.media", "impairment": { "lossPct": 6 }, "seconds": 30 },
+      { "label": "Loss 8%", "target": "out.media", "impairment": { "lossPct": 8 }, "seconds": 30 },
+      { "label": "Loss 10%", "target": "out.media", "impairment": { "lossPct": 10 }, "seconds": 30 },
+      { "label": "Loss 12%", "target": "out.media", "impairment": { "lossPct": 12 }, "seconds": 30 },
+      { "label": "Loss 15%", "target": "out.media", "impairment": { "lossPct": 15 }, "seconds": 30 },
+      { "label": "Loss 18%", "target": "out.media", "impairment": { "lossPct": 18 }, "seconds": 30 },
+      { "label": "Loss 21%", "target": "out.media", "impairment": { "lossPct": 21 }, "seconds": 30 },
+      { "label": "Loss 25%", "target": "out.media", "impairment": { "lossPct": 25 }, "seconds": 30 },
+      { "label": "Loss 30%", "target": "out.media", "impairment": { "lossPct": 30 }, "seconds": 30 },
+      { "label": "Recovery (clean)", "target": "out.media", "impairment": {}, "seconds": 30 }
+    ]
+  },
+  {
+    "id": "out-rtt-cliff",
+    "name": "Decoder leg: round-trip cliff",
+    "description": "2% loss with delay rising from 0 to 400 ms on lab to decoder, 30 s per step, then a clean recovery step. Finds where latency stops covering retransmissions.",
+    "builtIn": true,
+    "steps": [
+      { "label": "Baseline", "target": "out.media", "impairment": {}, "seconds": 30 },
+      { "label": "2% loss, +0 ms", "target": "out.media", "impairment": { "lossPct": 2 }, "seconds": 30 },
+      { "label": "2% loss, +25 ms", "target": "out.media", "impairment": { "lossPct": 2, "delayMs": 25 }, "seconds": 30 },
+      { "label": "2% loss, +50 ms", "target": "out.media", "impairment": { "lossPct": 2, "delayMs": 50 }, "seconds": 30 },
+      { "label": "2% loss, +75 ms", "target": "out.media", "impairment": { "lossPct": 2, "delayMs": 75 }, "seconds": 30 },
+      { "label": "2% loss, +100 ms", "target": "out.media", "impairment": { "lossPct": 2, "delayMs": 100 }, "seconds": 30 },
+      { "label": "2% loss, +125 ms", "target": "out.media", "impairment": { "lossPct": 2, "delayMs": 125 }, "seconds": 30 },
+      { "label": "2% loss, +150 ms", "target": "out.media", "impairment": { "lossPct": 2, "delayMs": 150 }, "seconds": 30 },
+      { "label": "2% loss, +200 ms", "target": "out.media", "impairment": { "lossPct": 2, "delayMs": 200 }, "seconds": 30 },
+      { "label": "2% loss, +250 ms", "target": "out.media", "impairment": { "lossPct": 2, "delayMs": 250 }, "seconds": 30 },
+      { "label": "2% loss, +300 ms", "target": "out.media", "impairment": { "lossPct": 2, "delayMs": 300 }, "seconds": 30 },
+      { "label": "2% loss, +400 ms", "target": "out.media", "impairment": { "lossPct": 2, "delayMs": 400 }, "seconds": 30 },
+      { "label": "Recovery (clean)", "target": "out.media", "impairment": {}, "seconds": 30 }
+    ]
+  },
+  {
+    "id": "out-burst-cliff",
+    "name": "Decoder leg: burst cliff",
+    "description": "3% average loss in bursts of 1 to 64 packets on lab to decoder, 30 s per step, then a clean recovery step.",
+    "builtIn": true,
+    "steps": [
+      { "label": "Baseline", "target": "out.media", "impairment": {}, "seconds": 30 },
+      { "label": "3%, random", "target": "out.media", "impairment": { "lossPct": 3 }, "seconds": 30 },
+      { "label": "3%, bursts of 2", "target": "out.media", "impairment": { "lossPct": 3, "lossModel": "burst", "burstLen": 2 }, "seconds": 30 },
+      { "label": "3%, bursts of 4", "target": "out.media", "impairment": { "lossPct": 3, "lossModel": "burst", "burstLen": 4 }, "seconds": 30 },
+      { "label": "3%, bursts of 8", "target": "out.media", "impairment": { "lossPct": 3, "lossModel": "burst", "burstLen": 8 }, "seconds": 30 },
+      { "label": "3%, bursts of 16", "target": "out.media", "impairment": { "lossPct": 3, "lossModel": "burst", "burstLen": 16 }, "seconds": 30 },
+      { "label": "3%, bursts of 32", "target": "out.media", "impairment": { "lossPct": 3, "lossModel": "burst", "burstLen": 32 }, "seconds": 30 },
+      { "label": "3%, bursts of 64", "target": "out.media", "impairment": { "lossPct": 3, "lossModel": "burst", "burstLen": 64 }, "seconds": 30 },
+      { "label": "Recovery (clean)", "target": "out.media", "impairment": {}, "seconds": 30 }
+    ]
   }
 ]

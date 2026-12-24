@@ -58,6 +58,12 @@ checks = [s["kind"] == "SPTS", s["bitrateMbps"] == 10.35, s["networkId"] == 6528
 for n, c in enumerate(checks):
     print(("ok  " if c else "BAD ") + f"stream_info check {n}")
     bad += not c
+import json
+for sc in json.load(open("../web/src/api/scenarios.json")):
+    try:
+        api.check_scenario(sc); print(f"ok  scenario {sc['id']}")
+    except api.Bad as e:
+        print(f"BAD scenario {sc['id']}: {e}"); bad += 1
 sys.exit(1 if bad else 0)
 PY
 exit $rc

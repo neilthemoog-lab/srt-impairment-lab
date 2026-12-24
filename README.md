@@ -24,8 +24,9 @@ are done and nothing is left to pay for.
   loss, duplication, reordering, corruption, bandwidth limit and timed outages.
 - **Presets:** good internet, busy broadband, 4G/5G mobile, long-haul, GEO satellite and
   congested uplink.
-- **Timed scenarios:** loss ladder, latency vs RTT, burst loss and outage recovery are built in,
-  and you can write your own in JSON. Each step's results are recorded.
+- **Timed scenarios:** loss ladder, latency vs RTT, burst loss, outage recovery, and three
+  "cliff" tests that find where SRT stops recovering (loss, round trip and burst length) are
+  built in. You can write your own in JSON. Each step's results are recorded.
 - **Live statistics** for both legs: rate, round trip, negotiated latency, lost, retransmitted
   and unrecovered packets, plus per-queue counters.
 - **Stream information:** SPTS or MPTS, service names and providers, PIDs with codec, resolution,
@@ -67,7 +68,7 @@ The full walkthrough, including the firewall and teardown, is in [docs/deploy.md
 
 ## Status
 
-Proof of concept, version 0.3.0. It has been tested with one encoder and decoder at about
+Proof of concept, version 0.3.1. It has been tested with one encoder and decoder at about
 10 Mbps on a 1-CPU Droplet. 40 Mbps has not been measured yet.
 
 ## Repository layout

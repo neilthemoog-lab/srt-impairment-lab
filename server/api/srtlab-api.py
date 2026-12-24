@@ -271,6 +271,8 @@ class Lab:
         self.custom = st.get("scenarios", [])
         with open(SCENARIO_FILE) as f:
             self.builtin = json.load(f)
+        ids = {b["id"] for b in self.builtin}
+        self.custom = [s for s in self.custom if s.get("id") not in ids]
         self.endpoints = read_env()
         self.running = False
         self.outage_until = {}

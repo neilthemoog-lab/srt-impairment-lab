@@ -58,7 +58,7 @@ Run `srtlab-info` to see it again. If it doesn't appear, check the install log:
 tail -n 20 /var/log/cloud-init-output.log
 ```
 
-The last line should be `SRTLAB: ready (0.3.0) https://...`.
+The last line should be `SRTLAB: ready (0.3.1) https://...`.
 
 ## 3. Optional: add a firewall
 
@@ -100,7 +100,7 @@ New versions are published as [GitHub releases](https://github.com/neilthemoog-l
 On a running lab (replace the version):
 
 ```bash
-VER=0.3.0
+VER=0.3.1
 cd /tmp && curl -fsSLO "https://github.com/neilthemoog-lab/srt-impairment-lab/releases/download/v$VER/srtlab-$VER.tar.gz"
 tar -xzf "srtlab-$VER.tar.gz" && bash "srtlab-$VER/install.sh"
 ```

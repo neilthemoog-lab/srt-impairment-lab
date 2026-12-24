@@ -72,6 +72,32 @@ settings come back.
 | Latency vs RTT | 2% loss with rising delay, to find where SRT stops recovering | about 2 min |
 | Burst loss | About 4% average loss in bursts of 2, 4, 8 and 16 packets | about 2 min |
 | Outage recovery | Total loss for 2 s, then 8 s (beyond SRT's 5 s timeout) | about 1 min |
+| Decoder leg: loss cliff | Random loss on lab to decoder from 0 to 30%, then a clean step | 7 min |
+| Decoder leg: round-trip cliff | 2% loss on lab to decoder with delay rising from 0 to 400 ms, then a clean step | 6.5 min |
+| Decoder leg: burst cliff | 3% loss on lab to decoder in bursts of 1 to 64 packets, then a clean step | 4.5 min |
+
+### Finding the cliff
+
+The three "cliff" scenarios find where SRT stops coping. Each changes one thing at a time, starts
+with a clean baseline, holds each step for 30 seconds and ends with a clean step to confirm
+recovery.
+
+- **Read the Unrecovered column, not Lost.** Lost rises at every step by design. The cliff is
+  the first step where Unrecovered goes above 0 and stays there.
+- **Check the decoder itself.** On the decoder leg, Unrecovered counts packets the lab gave up
+  sending in time. The decoder's own error counters and picture are the real answer.
+- **The recovery step** should return to 0. If not, check **Logs** for a reconnect.
+- **Keep everything else fixed** during a run: latency, encoder bitrate, and the other paths.
+- **Run each one twice**, then narrow down: copy the scenario with **Load selected as
+  template** and use 1% (or 10 ms) steps of 60 seconds across the range where it broke.
+- **Change one variable per series**, for example rerun with the output latency at 1000 ms to
+  see how far the cliff moves.
+
+What to expect with 500 ms latency: random loss usually holds until roughly 15 to 25%, because
+SRT by default allows only about 25% extra bandwidth for retransmissions. The round-trip cliff
+appears once latency falls below about 3 times the round trip.
+
+To test the encoder leg instead, change each step's `target` to `in.media`.
 
 To make your own, click **New / edit**, then **Load selected as template**, edit the JSON and
 click **Save scenario** (built-in scenarios load with an id ending in `-copy`). Each
